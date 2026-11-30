@@ -335,8 +335,8 @@ npm run dev                       # Next.js + Socket.IO on http://localhost:3000
       Mac. Why and how: [QUEUES.md §3b](QUEUES.md)
 - [x] **CSV export** of leads, deals and contacts: streamed, follows the filters on screen,
       safe against spreadsheet formula injection, re-importable
-- [x] **Bulk actions on thousands** (leads, deals, contacts): "select all N matching" the filters,
-      then delete, move to a stage or assign as a background job in batches, with a progress card
+- [x] **Bulk actions on thousands** (leads, deals, contacts): "select all N matching" the filters
+      (or the first N in the list's order, typed in, 2026-11-30), then delete, move to a stage or assign as a background job in batches, with a progress card
       on every page (up to 200 stay instant; both paths run the same code)
 - [x] **Rate limits** on Redis: web forms, sign-in attempts, imports, big bulk actions
 

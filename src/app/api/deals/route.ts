@@ -104,7 +104,7 @@ export async function GET(req: NextRequest) {
 
         // every match's id (up to the bulk limit), for "select all N" and a bulk action on them
         if (format === "ids") {
-            const rows = await prisma.deal.findMany({ where, select: { id: true }, orderBy: { id: "asc" }, take: MAX_BULK });
+            const rows = await prisma.deal.findMany({ where, select: { id: true }, orderBy: [{ [sortBy]: sortOrder }, { id: sortOrder }], take: MAX_BULK });
             return NextResponse.json({ ok: true, data: rows.map((row) => row.id) });
         }
 
