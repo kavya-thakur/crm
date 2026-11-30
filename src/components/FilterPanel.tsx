@@ -7,6 +7,8 @@ import {
     IconAdjustmentsHorizontal,
     IconCheck,
     IconChevronLeft,
+    IconEye,
+    IconEyeOff,
     IconFilter,
     IconGripVertical,
     IconLayoutColumns,
@@ -753,29 +755,58 @@ function FilterPanelContent<TFilters extends object>({
     );
 }
 
-// The checkbox + drag-reorder list used by both "Manage fields" sections
+// The show/hide + drag-reorder list used by both "Manage fields" sections
 // (Filters and Columns) — they're the same interaction over different items.
+// Shown fields come first (drag to reorder), hidden ones in their own group below.
 function ManageList({ items, prefs }: { items: { key: string; label: string }[]; prefs: ColumnPrefs }) {
+    const ordered = prefs.order
+        .map((key) => items.find((item) => item.key === key))
+        .filter((item): item is { key: string; label: string } => !!item);
+    const shown = ordered.filter((item) => !prefs.hidden.has(item.key));
+    const hidden = ordered.filter((item) => prefs.hidden.has(item.key));
+
+    const row = (item: { key: string; label: string }, isHidden: boolean) => (
+        <div className="group flex h-8 items-center gap-1.5 rounded-md px-1.5 hover:bg-fill">
+            <span
+                className={`flex w-3.5 shrink-0 justify-center text-light ${isHidden ? "" : "cursor-grab opacity-0 group-hover:opacity-100"}`}
+                title={isHidden ? undefined : "Drag to reorder"}
+            >
+                {!isHidden && <IconGripVertical size={14} />}
+            </span>
+            <span className={`min-w-0 flex-1 truncate ${isHidden ? "text-muted" : "text-ink"}`}>{item.label}</span>
+            <button
+                type="button"
+                aria-label={`${isHidden ? "Show" : "Hide"} ${item.label}`}
+                title={isHidden ? "Show" : "Hide"}
+                onClick={() => prefs.toggle(item.key)}
+                className="flex size-6 shrink-0 items-center justify-center rounded text-faint hover:bg-line-light hover:text-ink"
+            >
+                {isHidden ? <IconEyeOff size={14} /> : <IconEye size={14} />}
+            </button>
+        </div>
+    );
+
     return (
-        <DraggableRows
-            items={items.map((item) => ({ ...item, hidden: prefs.hidden.has(item.key) }))}
-            getKey={(item) => item.key}
-            onReorder={(next) => prefs.reorder(next.map((item) => item.key))}
-            renderItem={(item) => (
-                <label className="flex h-8 items-center gap-2 rounded px-1 hover:bg-fill">
-                    <span className="cursor-grab text-light" title="Drag to reorder">
-                        <IconGripVertical size={14} />
-                    </span>
-                    <input
-                        type="checkbox"
-                        checked={!item.hidden}
-                        onChange={() => prefs.toggle(item.key)}
-                        className="size-3.5 accent-accent"
-                    />
-                    {item.label}
-                </label>
+        <div className="flex flex-col gap-2">
+            <div>
+                <p className="px-1.5 py-1 text-xs font-semibold text-faint">Shown</p>
+                {shown.length === 0 && <p className="px-1.5 py-1.5 text-faint">Nothing shown</p>}
+                <DraggableRows
+                    items={shown}
+                    getKey={(item) => item.key}
+                    onReorder={(next) => prefs.reorder([...next, ...hidden].map((item) => item.key))}
+                    renderItem={(item) => row(item, false)}
+                />
+            </div>
+            {hidden.length > 0 && (
+                <div>
+                    <p className="px-1.5 py-1 text-xs font-semibold text-faint">Hidden</p>
+                    {hidden.map((item) => (
+                        <div key={item.key}>{row(item, true)}</div>
+                    ))}
+                </div>
             )}
-        />
+        </div>
     );
 }
 

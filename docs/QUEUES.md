@@ -267,8 +267,9 @@ The same idea as imports, for "delete / move to Lost / assign to Priya / set Sou
 on all 4,230 leads that match my filters". It works on leads, deals and contacts (contacts have no stages):
 
 1. **Select all matching.** Ticking the header checkbox selects the rows loaded so far; a bar
-   then offers *"Select all 4,230 matching leads"*. The page asks the list endpoint for every
-   match's id (`GET /api/leads?format=ids` with the same filters, so the same permissions).
+   then offers *"Select all 4,230 matching leads"*, or *"the first [N]"* typed in a box. The page
+   asks the list endpoint for every match's id (`GET /api/leads?format=ids` with the same filters
+   and sort, so the same permissions and order) and keeps the first N when a number was given.
 2. **Small or big?** Up to `INSTANT_BULK_LIMIT` (200) records are deleted in the request as
    before. More become a **BulkJob** row holding the ids, a *snapshot* of what was selected, so
    leads added a second later aren't swept up. Its id goes on the `bulk` queue.
