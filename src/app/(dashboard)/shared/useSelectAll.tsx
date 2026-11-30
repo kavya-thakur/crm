@@ -46,13 +46,22 @@ export function useSelectAll({
         limited: allMatching && limit !== null,
         count: allMatching ? Math.min(limit ?? total ?? 0, total ?? 0) : selected.size,
         big: allMatching || selected.size > INSTANT_BULK_LIMIT,
-        // everything loaded is ticked, but the filters match more
-        canSelectAll: items.length > 0 && items.every((item) => selected.has(item.id)) && (total ?? 0) > items.length,
+        // something's ticked, and the filters match more than that
+        canSelectAll: selected.size > 0 && (total ?? 0) > selected.size,
+        allLoadedTicked: items.length > 0 && items.every((item) => selected.has(item.id)),
         total: total ?? 0,
         loaded: items.length,
-        selectAll: (n?: number) => {
-            setLimit(n ?? null);
+        selectAll: () => {
+            setSelected(new Set(items.map((item) => item.id)));
+            setLimit(null);
             setAllMatching(true);
+        },
+        // the first n in the list's order: within the loaded rows that's just ticking them;
+        // beyond, every loaded row is among the first n and the rest are asked of the server
+        selectFirst: (n: number) => {
+            setSelected(new Set(items.slice(0, n).map((item) => item.id)));
+            setLimit(n > items.length ? n : null);
+            setAllMatching(n > items.length);
         },
         clear: () => {
             setAllMatching(false);
@@ -91,29 +100,38 @@ export function SelectAllBar({ selection, noun }: { selection: Selection; noun: 
                 </>
             ) : (
                 <>
-                    All {selection.loaded.toLocaleString()} {noun}s shown are selected.
-                    <button type="button" onClick={() => selection.selectAll()} className="font-medium text-accent hover:underline">
-                        Select all {selection.total.toLocaleString()} matching {noun}s
+                    {selection.allLoadedTicked
+                        ? `All ${selection.loaded.toLocaleString()} ${noun}s shown are selected.`
+                        : `${selection.count.toLocaleString()} ${noun}${selection.count === 1 ? "" : "s"} selected.`}
+                    <button type="button" onClick={selection.selectAll} className="font-medium text-accent hover:underline">
+                        Select all {selection.total.toLocaleString()} matching
                     </button>
+                    <span className="h-4 w-px bg-line-strong" />
                     <form
                         onSubmit={(e) => {
                             e.preventDefault();
-                            const n = Math.floor(Number(new FormData(e.currentTarget).get("n")));
-                            if (n > 0) selection.selectAll(Math.min(n, selection.total));
+                            const input = e.currentTarget.elements.namedItem("n") as HTMLInputElement;
+                            const n = Math.floor(Number(input.value));
+                            if (n > 0) selection.selectFirst(Math.min(n, selection.total));
+                            input.value = "";
                         }}
                         className="flex items-center gap-1.5"
                     >
-                        or the first
+                        <label htmlFor="select-first" className="text-muted">
+                            Select first
+                        </label>
                         <input
+                            id="select-first"
                             name="n"
                             type="number"
+                            inputMode="numeric"
                             min={1}
                             max={selection.total}
                             required
-                            aria-label={`How many ${noun}s to select`}
-                            className="h-6 w-20 rounded border border-line bg-white px-1.5 text-sm"
+                            placeholder="100"
+                            className="h-6 w-16 rounded-md border border-line bg-surface px-2 text-center text-sm tabular-nums outline-none [appearance:textfield] placeholder:text-light focus:border-accent [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
                         />
-                        <button type="submit" className="font-medium text-accent hover:underline">
+                        <button type="submit" className="h-6 rounded-md bg-accent px-2 text-xs font-medium text-on-accent hover:bg-accent-hover">
                             Select
                         </button>
                     </form>
