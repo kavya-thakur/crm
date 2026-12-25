@@ -119,8 +119,32 @@ export const idListParamSchema = z
     .transform((value) => [...new Set(value.split(",").map(Number))])
     .pipe(z.array(dbIdSchema).max(100));
 
-// A person filter, like "created by": "me" or a user's id
-export const personParamSchema = z.union([z.literal("me"), idParamSchema]);
+// A person filter, like "created by": one or several of "me" and users' ids ("me,4,7")
+export const peopleParamSchema = z
+    .string()
+    .transform((value) => value.split(","))
+    .pipe(z.array(z.union([z.literal("me"), idParamSchema])).max(100));
+
+// The "assigned to" filter: the same, and "unassigned" for records nobody has
+export const assigneesParamSchema = z
+    .string()
+    .transform((value) => value.split(","))
+    .pipe(z.array(z.union([z.literal("me"), z.literal("unassigned"), idParamSchema])).max(100));
+
+// ["me", 4] -> the user ids they stand for
+export const peopleIds = (people: ("me" | number)[], myId: number) => people.map((person) => (person === "me" ? myId : person));
+
+// The Prisma filter for "assigned to any of these". It has its own OR, so put it in an AND.
+export function assignedToAny(assignees: ("me" | "unassigned" | number)[], myId: number) {
+    const people = assignees.filter((assignee) => assignee !== "unassigned");
+
+    return {
+        OR: [
+            { assignedToId: { in: peopleIds(people, myId) } },
+            ...(people.length < assignees.length ? [{ assignedToId: null }] : []),
+        ],
+    };
+}
 
 // ?createdFrom=2026-01-01&createdTo=2026-01-31 (plain dates, a day each) ->
 // a Prisma range covering the whole of both days, or undefined if neither was sent.

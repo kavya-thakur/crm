@@ -32,7 +32,8 @@ export function toQueryParams(filters: object) {
     for (const [key, value] of Object.entries(filters)) {
         if (value === undefined || value === "") continue;
         if (Array.isArray(value)) {
-            if (value.length > 0) params[key] = value.join(",");
+            // company names can have commas in them, so they go as JSON
+            if (value.length > 0) params[key] = key === "company" ? JSON.stringify(value) : value.join(",");
         } else if (key === "customFields" && typeof value === "object" && value !== null) {
             if (Object.keys(value).length > 0) params[key] = JSON.stringify(value);
         } else {

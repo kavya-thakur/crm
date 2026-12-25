@@ -261,7 +261,7 @@ export default function DealsView({ can, meId }: { can: Permissions; meId: numbe
     // the created-date range are the exact same for every entity, so they
     // come from shared factories instead of being hand-written three times.
     // tick as many stages as you like: "Proposal or Negotiation"
-    const pipelineStageField = createMultiSelectField<DealFilters>({
+    const pipelineStageField = createMultiSelectField<DealFilters, number>({
         key: "pipelineStage",
         label: "Pipeline stage",
         get: (f) => f.pipelineStageIds,
@@ -289,10 +289,8 @@ export default function DealsView({ can, meId }: { can: Permissions; meId: numbe
         pipelineStageField,
         noNextStepField,
         createAssignedToField<DealFilters>({
-            get: (f) => (f.assignedTo !== undefined ? String(f.assignedTo) : undefined),
-            set: (value) => ({
-                assignedTo: value === undefined || value === "me" || value === "unassigned" ? value : Number(value),
-            }),
+            get: (f) => f.assignedTo,
+            set: (value) => ({ assignedTo: value }),
             agents: can.seeAgents ? agentsQuery.data : undefined,
         }),
         createPersonField<DealFilters>({

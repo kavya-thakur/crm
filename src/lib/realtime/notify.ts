@@ -7,7 +7,7 @@ import { prisma } from "@/lib/db/prisma";
  * server.ts, so a plain module variable wouldn't be shared, but globalThis is the same
  * object for the whole Node process. In tests there's no server, so nothing is pushed.
  */
-const holder = globalThis as unknown as { crmSocketServer?: Server };
+const holder = globalThis as unknown as { crmSocketServer?: Server; crmChangeBursts?: Map<string, boolean> };
 
 export function setSocketServer(io: Server) {
     holder.crmSocketServer = io;
@@ -28,9 +28,31 @@ export const userRoom = (userId: number) => `user:${userId}`;
  * signed-in request (a web form) calls it itself. The tab that made the change hears it too:
  * its other views (the dashboard, My day, a company's totals) refresh the same way, since
  * fetched data is kept for 5 minutes (QueryProvider).
+ *
+ * At most one per workspace and topic every CHANGE_GAP: the first goes out at once, and any
+ * that come during the gap become one more at its end. A bulk move that starts thousands of
+ * automations would otherwise send thousands, and every open page would refetch for each.
  */
+const CHANGE_GAP = 1000;
+
 export function broadcastChange(organizationId: number, topic: string) {
-    getSocketServer()?.to(orgRoom(organizationId)).emit("changed", { topic });
+    const io = getSocketServer();
+    if (!io) return;
+    // key → whether more changes came in during this gap
+    const bursts = (holder.crmChangeBursts ??= new Map());
+    const key = `${organizationId}:${topic}`;
+    if (bursts.has(key)) {
+        bursts.set(key, true);
+        return;
+    }
+
+    io.to(orgRoom(organizationId)).emit("changed", { topic });
+    bursts.set(key, false);
+    setTimeout(() => {
+        const more = bursts.get(key);
+        bursts.delete(key);
+        if (more) broadcastChange(organizationId, topic);
+    }, CHANGE_GAP);
 }
 
 export type NotificationType = "LEAD_ASSIGNED" | "DEAL_ASSIGNED" | "TASK_ASSIGNED" | "ACTIVITY_INVITED" | "MENTIONED" | "REMINDER" | "IMPORT_FINISHED" | "EMAIL_OPENED" | "EMAIL_FAILED" | "AUTOMATION" | "LOGGED_IN_AS" | "BILLING";

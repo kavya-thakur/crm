@@ -6,6 +6,7 @@ import { IconBuilding, IconCheck, IconChevronDown, IconPlus, IconSearch, IconX }
 
 import { api } from "@/lib/api/client";
 import { Dropdown } from "@/components/Dropdown";
+import { multiSelectButtonClassName, PickedValues } from "@/components/Select";
 
 /*
  * Picking a company: search the workspace's companies and pick one, or add a new one by its name.
@@ -14,16 +15,19 @@ import { Dropdown } from "@/components/Dropdown";
 
 // The search box and the list, without a menu around it: in a dropdown (CompanyPicker), or
 // straight in a panel (bulk edit, where a menu would be cut off by the panel's scroll)
+// `picked`: the companies ticked, where several can be (instead of `value`).
 // `canAdd`: offer "Add …" for a name that isn't a company yet (not in a filter, which only finds).
 // `noneLabel`: always offer "nothing" under this name ("Without a company"), picked as null.
 export function CompanyOptions({
     value,
+    picked = value ? [value] : [],
     onPick,
     clearable = true,
     canAdd = true,
     noneLabel,
 }: {
     value: string | null;
+    picked?: string[];
     onPick: (name: string | null) => void;
     clearable?: boolean;
     canAdd?: boolean;
@@ -51,6 +55,9 @@ export function CompanyOptions({
         if (exact) onPick(exact.name);
         else if (wanted && canAdd) onPick(wanted);
     };
+
+    const isPicked = (name: string) => picked.some((one) => one.toLowerCase() === name.toLowerCase());
+    const tick = <IconCheck size={14} className="ml-auto shrink-0 text-ink" />;
 
     const item = "flex h-8 w-full items-center gap-2 rounded px-1.5 text-left text-sm text-muted hover:bg-fill hover:text-ink";
 
@@ -89,6 +96,7 @@ export function CompanyOptions({
                 ? !wanted && (
                       <button type="button" onClick={() => onPick(null)} className={item}>
                           <IconX size={15} className="shrink-0" /> {noneLabel}
+                          {isPicked("none") && tick}
                       </button>
                   )
                 : clearable &&
@@ -103,12 +111,48 @@ export function CompanyOptions({
                 <button key={company.id} type="button" onClick={() => onPick(company.name)} className={item}>
                     <IconBuilding size={15} className="shrink-0 text-faint" />
                     <span className="truncate">{company.name}</span>
-                    {company.name.toLowerCase() === value?.toLowerCase() && <IconCheck size={14} className="ml-auto shrink-0 text-ink" />}
+                    {isPicked(company.name) && tick}
                 </button>
             ))}
 
             {companies.data?.length === 0 && !wanted && <p className="px-1.5 py-1 text-sm text-faint">No companies yet. Type a name to add one.</p>}
         </div>
+    );
+}
+
+// The contacts list's Company filter: tick as many companies as you like, "none" being contacts
+// without one. The menu stays open while you pick.
+export function CompanyMultiSelect({ values, onChange }: { values: string[]; onChange: (values: string[]) => void }) {
+    const toggle = (name: string) => {
+        const same = (one: string) => one.toLowerCase() === name.toLowerCase();
+        onChange(values.some(same) ? values.filter((one) => !same(one)) : [...values, name]);
+    };
+
+    return (
+        <Dropdown
+            buttonClassName={multiSelectButtonClassName}
+            panelClassName="max-h-72 p-1"
+            matchWidth
+            label={
+                <PickedValues
+                    picked={values.map((name) => ({ value: name, label: name === "none" ? "Without a company" : name }))}
+                    placeholder="Any company"
+                />
+            }
+        >
+            {() => (
+                <>
+                    <CompanyOptions value={null} picked={values} onPick={(name) => toggle(name ?? "none")} canAdd={false} noneLabel="Without a company" />
+                    {values.length > 0 && (
+                        <div className="sticky bottom-0 mt-1 border-t border-line-light bg-surface pt-1">
+                            <button type="button" onClick={() => onChange([])} className="flex h-7 w-full items-center rounded px-1.5 text-sm text-muted hover:bg-fill hover:text-ink">
+                                Clear ({values.length})
+                            </button>
+                        </div>
+                    )}
+                </>
+            )}
+        </Dropdown>
     );
 }
 

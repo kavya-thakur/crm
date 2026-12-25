@@ -160,6 +160,12 @@ How the pieces do it:
 - **Some writes are quiet:** `auth`, `me`, `notifications`, `saved-filters` change nothing
   anyone else is looking at. (Marking notifications read does tell *your own* other tabs,
   through your user room, so every bell shows the same count.)
+- **At most one a second per topic** (2026-12-25). `broadcastChange` sends the first change in a
+  workspace's topic at once, then holds the rest for a second and sends one more if any came.
+  A bulk move of 5,000 leads with a "stage changed" automation used to send 25,000 messages
+  (5 topics per automation run), and every open board refetched every column for each one.
+  The state lives on `globalThis`, like the socket server, so routes and server.ts share it.
+  Test: `tests/integration/broadcastChange.test.ts`.
 - **No session, no hook:** a website visitor submitting a web form has no cookie, so
   `captureLead` announces `leads` and `tasks` itself with `broadcastChange(orgId, topic)`.
 - **Pipelines** (`/api/pipelines`, and stage lists saved per pipeline) announce the

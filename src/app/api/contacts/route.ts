@@ -4,9 +4,9 @@ import { prisma } from "@/lib/db/prisma";
 import { Prisma } from "@/generated/prisma/client";
 import { contactScope, hasPermission, requirePermission } from "@/lib/auth/requirePermission";
 import { createContactSchema, listContactsQuerySchema } from "@/lib/validations/contact";
-import { dayRange, escapeLike, searchParamsToObject } from "@/lib/validations/common";
+import { assignedToAny, dayRange, escapeLike, peopleIds, searchParamsToObject } from "@/lib/validations/common";
 import { handleRouteError, parseBody, validationError } from "@/lib/api/http";
-import { validateCustomFieldValues } from "@/lib/settings/customFields";
+import { customFieldsWhere, validateCustomFieldValues } from "@/lib/settings/customFields";
 import { exportContacts } from "@/lib/api/csvExport";
 import { MAX_BULK } from "@/lib/jobs/bulkActions";
 
@@ -180,13 +180,18 @@ export async function GET(req: NextRequest) {
             });
             const allowedKeys = new Set(filterableKeys.map((def) => def.key));
 
-            customFieldFilters = Object.entries(submitted)
-                .filter(([key, value]) => allowedKeys.has(key) && value !== undefined && value !== "")
-                .map(([key, value]) => ({ customFields: { path: [key], equals: value as Prisma.InputJsonValue } }));
+            customFieldFilters = customFieldsWhere(submitted, allowedKeys);
         }
 
         const where: Prisma.ContactWhereInput = {
-            ...(customFieldFilters.length > 0 && { AND: customFieldFilters }),
+            AND: [
+                ...customFieldFilters,
+                ...(assignedTo ? [assignedToAny(assignedTo, user.id)] : []),
+                // at any of these companies, or at none
+                ...(company
+                    ? [{ OR: company.map((name) => (name === "none" ? { companyId: null } : { company: { name: { equals: name, mode: "insensitive" as const } } })) }]
+                    : []),
+            ],
             ...(term && {
                 OR: [
                     { name: { contains: term, mode: "insensitive" } },
@@ -196,26 +201,16 @@ export async function GET(req: NextRequest) {
             }),
 
             ...(companyId && { companyId }),
-            ...(company && (company === "none" ? { companyId: null } : { company: { name: { equals: company, mode: "insensitive" as const } } })),
 
-            ...(assignedTo !== undefined && {
-                assignedToId:
-                    assignedTo === "me"
-                        ? user.id
-                        : assignedTo === "unassigned"
-                            ? null
-                            : assignedTo,
-            }),
+            ...(createdBy !== undefined && { createdById: { in: peopleIds(createdBy, user.id) } }),
 
-            ...(createdBy !== undefined && { createdById: createdBy === "me" ? user.id : createdBy }),
-
-            ...(updatedBy !== undefined && { updatedById: updatedBy === "me" ? user.id : updatedBy }),
+            ...(updatedBy !== undefined && { updatedById: { in: peopleIds(updatedBy, user.id) } }),
 
             ...(updatedAt && { updatedAt }),
 
             ...(createdAt && { createdAt }),
 
-            // last, so the ?assignedTo filter can't override the scope
+            // last, so no filter can override the scope
             ...contactScope(user),
         };
 

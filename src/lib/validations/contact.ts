@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { capitalizeFirst, capitalizeIfPresent, dbIdSchema, hasAnyField, idParamSchema, optionalEmail, requiredPhone, optionalText, paginationSchema, requiredText, personParamSchema } from "./common";
+import { capitalizeFirst, capitalizeIfPresent, dbIdSchema, hasAnyField, idParamSchema, optionalEmail, requiredPhone, optionalText, paginationSchema, requiredText, assigneesParamSchema, peopleParamSchema } from "./common";
 
 export const createContactSchema = z.object({
     name: requiredText(200).transform(capitalizeFirst),
@@ -32,17 +32,27 @@ export const bulkContactChangesSchema = createContactSchema
 export const listContactsQuerySchema = paginationSchema.extend({
     search: z.string().trim().max(100).optional(),
     companyId: idParamSchema.optional(),
-    // the company they're at, by name (the list's Company filter), or "none" for no company
-    company: z.string().trim().max(200).optional(),
-    // who created it / who changed it last: "me" or a user's id
-    createdBy: personParamSchema.optional(),
-    updatedBy: personParamSchema.optional(),
+    // the companies they're at, by name (the list's Company filter), or "none" for no company:
+    // one name, or a JSON list of them (a name can have a comma in it)
+    company: z
+        .string()
+        .transform((value) => {
+            try {
+                const names: unknown = JSON.parse(value);
+                return Array.isArray(names) ? names : [value];
+            } catch {
+                return [value];
+            }
+        })
+        .pipe(z.array(z.string().trim().max(200)).max(100))
+        .optional(),
+    // who created it / who changed it last: "me" and users' ids, one or several
+    createdBy: peopleParamSchema.optional(),
+    updatedBy: peopleParamSchema.optional(),
     // when it was last changed, a day each
     updatedFrom: z.iso.date().optional(),
     updatedTo: z.iso.date().optional(),
-    assignedTo: z
-        .union([z.literal("me"), z.literal("unassigned"), idParamSchema])
-        .optional(),
+    assignedTo: assigneesParamSchema.optional(),
     createdFrom: z.iso.date().optional(),
     createdTo: z.iso.date().optional(),
     // a JSON-encoded { [customFieldKey]: value } object — parsed in the route,

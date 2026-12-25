@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { capitalizeFirst, hasAnyField, optionalText, idParamSchema, paginationSchema, idListParamSchema, personParamSchema } from "./common";
+import { capitalizeFirst, hasAnyField, optionalText, idParamSchema, paginationSchema, idListParamSchema, assigneesParamSchema, peopleParamSchema } from "./common";
 
 export const listDealsQuerySchema = paginationSchema.extend({
     search: z.string().trim().max(100).optional(),
@@ -8,15 +8,13 @@ export const listDealsQuerySchema = paginationSchema.extend({
     pipelineStageId: idParamSchema.optional(),
     // several stages at once ("1,4"), from the filter; pipelineStageId is one board column
     pipelineStageIds: idListParamSchema.optional(),
-    // who created it / who changed it last: "me" or a user's id
-    createdBy: personParamSchema.optional(),
-    updatedBy: personParamSchema.optional(),
+    // who created it / who changed it last: "me" and users' ids, one or several
+    createdBy: peopleParamSchema.optional(),
+    updatedBy: peopleParamSchema.optional(),
     // when it was last changed, a day each
     updatedFrom: z.iso.date().optional(),
     updatedTo: z.iso.date().optional(),
-    assignedTo: z
-        .union([z.literal("me"), z.literal("unassigned"), idParamSchema])
-        .optional(),
+    assignedTo: assigneesParamSchema.optional(),
     createdFrom: z.iso.date().optional(),
     createdTo: z.iso.date().optional(),
     // only open deals with nothing planned (no open task, no booked call or meeting)

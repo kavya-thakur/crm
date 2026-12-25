@@ -256,8 +256,7 @@ function DraggableRows<T>({
 }
 
 // ---------------------------------------------------------------------------
-// Control renderers shared by every entity's "assigned to" / "created"
-// filter — identical markup everywhere, only the agent list differs.
+// Control renderers shared by every entity's filters.
 // ---------------------------------------------------------------------------
 
 export const controlClassName =
@@ -279,23 +278,36 @@ export function renderSelectControl(
     );
 }
 
-export function renderAssignedToControl(
-    value: string | undefined,
-    onChange: (value: string | undefined) => void,
-    agents?: { id: number; name: string }[],
+// Several at once. Values can be numbers or text; the menu itself works on text.
+export function renderMultiSelectControl<T extends string | number>(
+    values: T[],
+    onChange: (values: T[] | undefined) => void,
+    options: { value: T; label: string; render?: ReactNode }[],
+    placeholder: string,
 ) {
     return (
-        <Select
-            value={value}
-            onChange={onChange}
-            placeholder="Anyone"
-            options={[
-                { value: "me", label: "Me" },
-                { value: "unassigned", label: "Unassigned" },
-                ...(agents?.map((agent) => ({ value: String(agent.id), label: agent.name })) ?? []),
-            ]}
+        <MultiSelect
+            values={values.map(String)}
+            onChange={(picked) => {
+                const next = options.filter((option) => picked.includes(String(option.value))).map((option) => option.value);
+                onChange(next.length > 0 ? next : undefined);
+            }}
+            options={options.map((option) => ({ ...option, value: String(option.value) }))}
+            placeholder={placeholder}
         />
     );
+}
+
+// A filter's values as a list. Filters saved (or linked to) before a field took several hold
+// a single value.
+export function toList<T>(value: T | T[] | undefined): T[] {
+    if (value === undefined) return [];
+    return Array.isArray(value) ? value : [value];
+}
+
+// A chip's text: "New, Screening +2"
+export function shortList(names: string[]) {
+    return names.length > 2 ? `${names.slice(0, 2).join(", ")} +${names.length - 2}` : names.join(", ");
 }
 
 export function renderCreatedRangeControl(
@@ -325,36 +337,40 @@ export function renderCreatedRangeControl(
 }
 
 // ---------------------------------------------------------------------------
-// Full field factories for the two filters every entity has in exactly the
-// same shape. "Assigned to" takes a getter/setter pair because the filters
-// object represents it differently per entity (Deals use a real number,
-// Leads/Contacts a string) — everything else about it is identical.
+// Full field factories for the filters every entity has in the same shape.
 // ---------------------------------------------------------------------------
 
-function assignedToLabel(value: string, agents?: { id: number; name: string }[]) {
-    if (value === "me") return "Me";
-    if (value === "unassigned") return "Unassigned";
-    return agents?.find((agent) => String(agent.id) === value)?.name ?? "Agent";
+type Agents = { id: number; name: string }[] | undefined;
+
+interface PeopleFieldOptions<TFilters> {
+    get: (filters: TFilters) => string[] | undefined;
+    set: (value: string[] | undefined) => Partial<TFilters>;
+    agents?: Agents;
 }
 
-export function createAssignedToField<TFilters>(options: {
-    get: (filters: TFilters) => string | undefined;
-    set: (value: string | undefined) => Partial<TFilters>;
-    agents?: { id: number; name: string }[];
-}): FilterFieldDef<TFilters> {
-    const { get, set, agents } = options;
+const agentOptions = (agents: Agents) => agents?.map((agent) => ({ value: String(agent.id), label: agent.name })) ?? [];
 
-    return {
+export function createAssignedToField<TFilters>({ get, set, agents }: PeopleFieldOptions<TFilters>): FilterFieldDef<TFilters> {
+    return createMultiSelectField({
         key: "assignedTo",
         label: "Assigned to",
-        isActive: (filters) => get(filters) !== undefined,
-        clear: () => set(undefined),
-        renderControl: (filters, onChange) => renderAssignedToControl(get(filters), (value) => onChange(set(value)), agents),
-        renderChip: (filters) => {
-            const value = get(filters);
-            return value === undefined ? null : `Assigned to: ${assignedToLabel(value, agents)}`;
-        },
-    };
+        get,
+        set,
+        options: [{ value: "me", label: "Me" }, { value: "unassigned", label: "Unassigned" }, ...agentOptions(agents)],
+        placeholder: "Anyone",
+    });
+}
+
+// "Created by" / "Modified by": you, teammates, or both
+export function createPersonField<TFilters>({ key, label, get, set, agents }: PeopleFieldOptions<TFilters> & { key: string; label: string }): FilterFieldDef<TFilters> {
+    return createMultiSelectField({
+        key,
+        label,
+        get,
+        set,
+        options: [{ value: "me", label: "Me" }, ...agentOptions(agents)],
+        placeholder: "Anyone",
+    });
 }
 
 export function createCreatedRangeField<TFilters extends { createdFrom?: string; createdTo?: string }>(): FilterFieldDef<TFilters> {
@@ -388,64 +404,27 @@ export function createModifiedRangeField<TFilters extends { updatedFrom?: string
     };
 }
 
-// "Created by" / "Modified by": you, or one teammate
-export function createPersonField<TFilters>(options: {
+// Several values at once, like "New or Screening": a dropdown you tick as many as you like in
+export function createMultiSelectField<TFilters, TValue extends string | number>(field: {
     key: string;
     label: string;
-    get: (filters: TFilters) => string | undefined;
-    set: (value: string | undefined) => Partial<TFilters>;
-    agents?: { id: number; name: string }[];
+    get: (filters: TFilters) => TValue[] | undefined;
+    set: (value: TValue[] | undefined) => Partial<TFilters>;
+    options: { value: TValue; label: string; render?: ReactNode }[];
+    /** defaults to "Any <label>" */
+    placeholder?: string;
 }): FilterFieldDef<TFilters> {
-    const { key, label, get, set, agents } = options;
-    const nameOf = (value: string) => (value === "me" ? "Me" : (agents?.find((agent) => String(agent.id) === value)?.name ?? "Someone"));
+    const { key, label, get, set, options, placeholder = `Any ${label.toLowerCase()}` } = field;
+    const nameOf = (value: TValue) => options.find((option) => String(option.value) === String(value))?.label ?? "…";
 
     return {
         key,
         label,
-        isActive: (filters) => get(filters) !== undefined,
+        isActive: (filters) => toList(get(filters)).length > 0,
         clear: () => set(undefined),
         renderControl: (filters, onChange) =>
-            renderSelectControl(
-                get(filters),
-                (value) => onChange(set(value)),
-                [{ value: "me", label: "Me" }, ...(agents?.map((agent) => ({ value: String(agent.id), label: agent.name })) ?? [])],
-                "Anyone",
-            ),
-        renderChip: (filters) => {
-            const value = get(filters);
-            return value === undefined ? null : `${label}: ${nameOf(value)}`;
-        },
-    };
-}
-
-// Several values at once, like "New or Screening": a dropdown you tick as many as you like in
-export function createMultiSelectField<TFilters>(options: {
-    key: string;
-    label: string;
-    get: (filters: TFilters) => number[] | undefined;
-    set: (value: number[] | undefined) => Partial<TFilters>;
-    options: { value: number; label: string; render?: ReactNode }[];
-}): FilterFieldDef<TFilters> {
-    const { key, label, get, set } = options;
-    const choices = options.options;
-
-    return {
-        key,
-        label,
-        isActive: (filters) => (get(filters)?.length ?? 0) > 0,
-        clear: () => set(undefined),
-        renderControl: (filters, onChange) => (
-            <MultiSelect
-                values={(get(filters) ?? []).map(String)}
-                onChange={(values) => onChange(set(values.length > 0 ? values.map(Number) : undefined))}
-                options={choices.map((choice) => ({ value: String(choice.value), label: choice.label, render: choice.render }))}
-                placeholder={`Any ${label.toLowerCase()}`}
-            />
-        ),
-        renderChip: (filters) => {
-            const names = (get(filters) ?? []).map((value) => choices.find((choice) => choice.value === value)?.label ?? "…");
-            return `${label}: ${names.length > 2 ? `${names.slice(0, 2).join(", ")} +${names.length - 2}` : names.join(", ")}`;
-        },
+            renderMultiSelectControl(toList(get(filters)), (values) => onChange(set(values)), options, placeholder),
+        renderChip: (filters) => `${label}: ${shortList(toList(get(filters)).map(nameOf))}`,
     };
 }
 
@@ -659,15 +638,15 @@ function FilterPanelContent<TFilters extends object>({
         // 500px tall, or less on a short (phone) screen
         <div className="flex h-[min(31.25rem,calc(100dvh-9rem))]">
             {/* Saved filters (from a bit wider than a phone: on one, the filters themselves need the room) */}
-            <div className="hidden w-45 shrink-0 flex-col border-r border-line-light p-2 sm:flex">
-                <p className="px-1.5 py-1 text-xs font-semibold text-faint">Saved filters</p>
+            <div className="hidden w-52 shrink-0 flex-col border-r border-line-light p-3 sm:flex">
+                <p className="mb-1 px-2 py-1.5 text-xs font-semibold text-faint">Saved filters</p>
                 <div className="min-h-0 flex-1 overflow-y-auto">
                     {savedFiltersQuery.data?.map((saved) => (
                         <div key={saved.id} className="group flex items-center">
                             <button
                                 type="button"
                                 onClick={() => applySavedFilter(saved.filters as Partial<TFilters>)}
-                                className="flex h-7 flex-1 items-center truncate rounded px-1.5 text-left hover:bg-fill"
+                                className="flex h-8 flex-1 items-center truncate rounded px-2 text-left hover:bg-fill"
                             >
                                 {saved.name}
                             </button>
@@ -682,14 +661,14 @@ function FilterPanelContent<TFilters extends object>({
                         </div>
                     ))}
                     {savedFiltersQuery.data?.length === 0 && (
-                        <p className="px-1.5 py-2 text-faint">No saved filters yet</p>
+                        <p className="px-2 py-1 text-faint">No saved filters yet</p>
                     )}
                 </div>
             </div>
 
             {/* Filters / Manage fields */}
             <div className="flex min-w-0 flex-1 flex-col">
-                <div className="flex h-9 shrink-0 items-center gap-1 border-b border-line-light px-2">
+                <div className="flex h-12 shrink-0 items-center gap-1 border-b border-line-light px-4">
                     <TabButton active={tab === "filters"} onClick={() => setTab("filters")}>
                         Filters
                     </TabButton>
@@ -709,34 +688,33 @@ function FilterPanelContent<TFilters extends object>({
                     )}
                 </div>
 
-                <div className="min-h-0 flex-1 overflow-y-auto p-2">
+                <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
                     {tab === "filters" ? (
                         <DraggableRows
                             items={visibleFields}
                             getKey={(field) => field.key}
                             onReorder={(next) => fieldPrefs.reorder(next.map((field) => field.key))}
                             renderItem={(field) => (
-                                <div className="flex items-start gap-1 py-1">
-                                    <span className="mt-4.5 cursor-grab text-light" title="Drag to reorder">
-                                        <IconGripVertical size={14} />
-                                    </span>
-                                    <div className="min-w-0 flex-1">
-                                        <p className="mb-1 px-0.5 text-xs font-semibold text-faint">
-                                            {field.label.toUpperCase()}
-                                        </p>
-                                        {field.renderControl(filters, onChange)}
+                                <div className="py-2">
+                                    {/* lines up with the control: past the drag handle and its gap */}
+                                    <p className="mb-1.5 pl-5.5 text-xs font-medium text-muted">{field.label}</p>
+                                    <div className="flex items-center gap-2">
+                                        <span className="shrink-0 cursor-grab text-light" title="Drag to reorder">
+                                            <IconGripVertical size={14} />
+                                        </span>
+                                        <div className="min-w-0 flex-1">{field.renderControl(filters, onChange)}</div>
+                                        <button
+                                            type="button"
+                                            aria-label={`Remove ${field.label} filter`}
+                                            onClick={() => {
+                                                fieldPrefs.toggle(field.key);
+                                                onChange(field.clear(filters));
+                                            }}
+                                            className="flex size-6 shrink-0 items-center justify-center rounded text-faint hover:bg-fill hover:text-ink"
+                                        >
+                                            <IconX size={14} />
+                                        </button>
                                     </div>
-                                    <button
-                                        type="button"
-                                        aria-label={`Remove ${field.label} filter`}
-                                        onClick={() => {
-                                            fieldPrefs.toggle(field.key);
-                                            onChange(field.clear(filters));
-                                        }}
-                                        className="mt-4.5 flex size-6 shrink-0 items-center justify-center rounded text-faint hover:bg-fill hover:text-ink"
-                                    >
-                                        <IconX size={14} />
-                                    </button>
                                 </div>
                             )}
                         />
@@ -746,7 +724,7 @@ function FilterPanelContent<TFilters extends object>({
                 </div>
 
                 {tab === "filters" && fields.some((field) => field.isActive(filters)) && (
-                    <div className="border-t border-line-light p-2">
+                    <div className="border-t border-line-light px-4 py-3">
                         <SaveFilterRow onSave={(name) => saveFilter.mutate(name)} pending={saveFilter.isPending} />
                     </div>
                 )}
@@ -835,18 +813,18 @@ function SaveFilterRow({ onSave, pending }: { onSave: (name: string) => void; pe
                     setName("");
                 }
             }}
-            className="flex items-center gap-1"
+            className="flex items-center gap-2"
         >
             <input
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="Name this filter..."
-                className="h-7 min-w-0 flex-1 rounded-lg border border-line px-2 text-sm outline-none placeholder:text-light focus:border-accent"
+                className="h-8 min-w-0 flex-1 rounded-lg border border-line px-2 text-sm outline-none placeholder:text-light focus:border-accent"
             />
             <button
                 type="submit"
                 disabled={!name.trim() || pending}
-                className="flex h-7 shrink-0 items-center gap-1 rounded-lg bg-accent px-2 text-sm font-medium text-on-accent hover:bg-accent-hover disabled:opacity-60"
+                className="flex h-8 shrink-0 items-center gap-1 rounded-lg bg-accent px-3 text-sm font-medium text-on-accent hover:bg-accent-hover disabled:opacity-60"
             >
                 <IconCheck size={14} />
                 Save

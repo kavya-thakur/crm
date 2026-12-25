@@ -97,12 +97,12 @@ export interface LeadFilters {
     search?: string;
     // several stages at once; the board shows just these columns
     stageIds?: number[];
-    sourceId?: number;
-    assignedTo?: string; // "me" | "unassigned" | agent id
+    sourceId?: number[];
+    assignedTo?: string[]; // "me" | "unassigned" | agent id
     createdFrom?: string; // "YYYY-MM-DD"
     createdTo?: string;
-    createdBy?: string; // "me" | agent id
-    updatedBy?: string;
+    createdBy?: string[]; // "me" | agent id
+    updatedBy?: string[];
     updatedFrom?: string; // "YYYY-MM-DD"
     updatedTo?: string;
     // only open leads that share a phone or email with another open lead

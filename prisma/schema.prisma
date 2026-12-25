@@ -216,7 +216,7 @@ model Lead {
   deals               Deal[]
   emails              Email[]
 
-  @@index([organizationId])
+  // (organizationId) alone isn't needed: every index below that starts with it covers it
   @@index([organizationId, createdById])
   @@index([organizationId, updatedById])
   // newest-first lists, and the board's columns (one stage, newest first), without sorting every row
@@ -227,7 +227,6 @@ model Lead {
   @@index([sourceId])
   // trigram indexes: make the global search's "contains" matching (ILIKE '%acme%') fast
   @@index([name(ops: raw("gin_trgm_ops")), email(ops: raw("gin_trgm_ops")), companyName(ops: raw("gin_trgm_ops"))], type: Gin)
-  @@index([email])
   @@index([organizationId, utmCampaign])
   @@index([organizationId, phoneKey])
   @@index([organizationId, emailKey])
@@ -327,9 +326,9 @@ model LeadTimeline {
   lead Lead @relation(fields: [leadId], references: [id], onDelete: Cascade)
   user User @relation(fields: [userId], references: [id])
 
-  @@index([leadId])
+  // a lead's timeline, newest first, read straight off the index
+  @@index([leadId, createdAt])
   @@index([userId])
-  @@index([createdAt])
 }
 
 // A user-written comment on a lead, optionally @-mentioning teammates —
@@ -436,7 +435,6 @@ model Deal {
   // what's being sold: the lines of its quote; while it has any, its amount is their total
   products            DealProduct[]
 
-  @@index([organizationId])
   @@index([organizationId, createdById])
   @@index([organizationId, updatedById])
   // newest-first lists, and the board's columns (one stage, newest first)
@@ -527,7 +525,6 @@ model Contact {
   tasks               Task[]
 
   @@unique([organizationId, phone])
-  @@index([organizationId])
   @@index([organizationId, createdById])
   @@index([organizationId, updatedById])
   // newest-first lists
