@@ -27,6 +27,8 @@ import {
     createCreatedRangeField,
     createModifiedRangeField,
     createPersonField,
+    shortList,
+    toList,
     useTableColumns,
 } from "@/components/FilterPanel";
 import {
@@ -45,7 +47,7 @@ import { PAGE_SIZES } from "../shared/useUrlState";
 import { useListQuery } from "../shared/useListQuery";
 import { createCustomColumn, createCustomFilterField, customBulkFields, useCustomFields } from "../shared/customFields";
 import { useUrlState } from "../shared/useUrlState";
-import { CompanyOptions } from "../shared/CompanyPicker";
+import { CompanyMultiSelect, CompanyOptions } from "../shared/CompanyPicker";
 
 
 const SORT_FIELDS: { field: ContactFilters["sortBy"]; label: string }[] = [
@@ -166,12 +168,12 @@ export default function ContactsView({ can, meId }: { can: Permissions; meId: nu
         {
             key: "company",
             label: "Company",
-            isActive: (f: ContactFilters) => !!f.company,
+            isActive: (f: ContactFilters) => toList(f.company).length > 0,
             clear: () => ({ company: undefined }),
             renderControl: (f: ContactFilters, onChange: (change: Partial<ContactFilters>) => void) => (
-                <CompanyOptions value={f.company && f.company !== "none" ? f.company : null} onPick={(name) => onChange({ company: name ?? "none" })} canAdd={false} noneLabel="Without a company" />
+                <CompanyMultiSelect values={toList(f.company)} onChange={(names) => onChange({ company: names.length > 0 ? names : undefined })} />
             ),
-            renderChip: (f: ContactFilters) => (f.company === "none" ? "Without a company" : `Company: ${f.company}`),
+            renderChip: (f: ContactFilters) => `Company: ${shortList(toList(f.company).map((name) => (name === "none" ? "None" : name)))}`,
         },
         createAssignedToField<ContactFilters>({
             get: (f) => f.assignedTo,

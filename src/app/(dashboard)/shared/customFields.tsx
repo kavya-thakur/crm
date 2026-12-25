@@ -9,7 +9,7 @@ import { api } from "@/lib/api/client";
 import { Select, type SelectOption } from "@/components/Select";
 import type { DataColumn, EditConfig } from "@/components/DataTable";
 import type { BulkField } from "@/components/ListPage";
-import { controlClassName, renderSelectControl, type FilterFieldDef } from "@/components/FilterPanel";
+import { controlClassName, renderMultiSelectControl, renderSelectControl, shortList, toList, type FilterFieldDef } from "@/components/FilterPanel";
 import { formatDate } from "@/lib/utils/format";
 import { FormFieldRow, FormSection } from "./FullPageForm";
 
@@ -91,8 +91,8 @@ export function createCustomFilterField<TFilters extends { customFields?: Record
             const commit = (next: unknown) => onChange(setValue(filters, next));
 
             if (def.type === "SELECT") {
-                return renderSelectControl(
-                    value as string | undefined,
+                return renderMultiSelectControl(
+                    toList(value as string | string[] | undefined),
                     commit,
                     (def.options ?? []).map((option) => ({ value: option, label: option })),
                     `Any ${def.label.toLowerCase()}`,
@@ -109,9 +109,9 @@ export function createCustomFilterField<TFilters extends { customFields?: Record
             }
 
             if (def.type === "AGENT") {
-                return renderSelectControl(
-                    value === undefined ? undefined : String(value),
-                    (next) => commit(next === undefined ? undefined : Number(next)),
+                return renderMultiSelectControl(
+                    toList(value as number | number[] | undefined),
+                    commit,
                     (context?.agents ?? []).map((agent) => ({ value: agent.id, label: agent.name })),
                     `Any ${def.label.toLowerCase()}`,
                 );
@@ -146,10 +146,10 @@ export function createCustomFilterField<TFilters extends { customFields?: Record
             if (value === undefined) return null;
             if (def.type === "BOOLEAN") return `${def.label}: ${value ? "Yes" : "No"}`;
             if (def.type === "AGENT") {
-                const name = context?.agents?.find((agent) => agent.id === Number(value))?.name ?? "Agent";
-                return `${def.label}: ${name}`;
+                const names = toList(value).map((id) => context?.agents?.find((agent) => agent.id === Number(id))?.name ?? "Agent");
+                return `${def.label}: ${shortList(names)}`;
             }
-            return `${def.label}: ${String(value)}`;
+            return `${def.label}: ${shortList(toList(value).map(String))}`;
         },
     };
 }

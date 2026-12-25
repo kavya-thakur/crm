@@ -216,7 +216,7 @@ export default function LeadsView({ can, meId }: { can: Permissions; meId: numbe
     // the created-date range are the exact same for every entity, so they
     // come from shared factories instead of being hand-written three times.
     // tick as many stages as you like: "New or Screening"
-    const stageField = createMultiSelectField<LeadFilters>({
+    const stageField = createMultiSelectField<LeadFilters, number>({
         key: "stage",
         label: "Stage",
         get: (f) => f.stageIds,
@@ -224,20 +224,13 @@ export default function LeadsView({ can, meId }: { can: Permissions; meId: numbe
         options: stagesQuery.data?.map((stage) => ({ value: stage.id, label: stage.name, render: <StageLabel stage={stage} /> })) ?? [],
     });
 
-    const sourceField: FilterFieldDef<LeadFilters> = {
+    const sourceField = createMultiSelectField<LeadFilters, number>({
         key: "source",
         label: "Source",
-        isActive: (f) => f.sourceId !== undefined,
-        clear: () => ({ sourceId: undefined }),
-        renderControl: (f, onChange) =>
-            renderSelectControl(
-                f.sourceId,
-                (value) => onChange({ sourceId: value ? Number(value) : undefined }),
-                sourcesQuery.data?.map((source) => ({ value: source.id, label: source.name })) ?? [],
-                "Any source",
-            ),
-        renderChip: (f) => `Source: ${sourcesQuery.data?.find((source) => source.id === f.sourceId)?.name ?? "Selected"}`,
-    };
+        get: (f) => f.sourceId,
+        set: (value) => ({ sourceId: value }),
+        options: sourcesQuery.data?.map((source) => ({ value: source.id, label: source.name })) ?? [],
+    });
 
     // open leads that look like the same person as another open lead, to clean up in one place
     const duplicatesField: FilterFieldDef<LeadFilters> = {

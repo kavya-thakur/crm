@@ -152,6 +152,12 @@ describe("companies", () => {
 
         expect(await names("acme")).toEqual(["At Acme"]);
         expect(await names("none")).toEqual(["Nowhere"]);
+
+        // several at once, a name with a comma included
+        const comma = await prisma.company.create({ data: { ...org, name: "Globex, Inc" } });
+        await prisma.contact.create({ data: { ...org, name: "At Globex", phone: "+91 98000 60003", companyId: comma.id } });
+        expect((await names(JSON.stringify(["Acme", "Globex, Inc"]))).sort()).toEqual(["At Acme", "At Globex"]);
+        expect((await names(JSON.stringify(["none", "Globex, Inc"]))).sort()).toEqual(["At Globex", "Nowhere"]);
     });
 
     it("needs contact access to see companies, and shows no deal money without deal access", async () => {

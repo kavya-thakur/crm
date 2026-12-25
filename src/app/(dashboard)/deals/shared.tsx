@@ -107,11 +107,11 @@ export interface DealFilters {
     pipelineId?: number;
     // several stages at once; the board shows just these columns
     pipelineStageIds?: number[];
-    assignedTo?: "me" | "unassigned" | number;
+    assignedTo?: string[]; // "me" | "unassigned" | agent id
     createdFrom?: string; // "YYYY-MM-DD"
     createdTo?: string;
-    createdBy?: string; // "me" | agent id
-    updatedBy?: string;
+    createdBy?: string[]; // "me" | agent id
+    updatedBy?: string[];
     updatedFrom?: string; // "YYYY-MM-DD"
     updatedTo?: string;
     // only open deals with no open task and no booked call or meeting

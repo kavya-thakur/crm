@@ -48,12 +48,12 @@ export interface Permissions {
 // The filters/sort the API understands (GET /api/contacts)
 export interface ContactFilters {
     search?: string;
-    assignedTo?: string; // "me" | "unassigned" | agent id
-    company?: string; // a company's name, or "none" for contacts without one
+    assignedTo?: string[]; // "me" | "unassigned" | agent id
+    company?: string[]; // company names, or "none" for contacts without one
     createdFrom?: string; // "YYYY-MM-DD"
     createdTo?: string;
-    createdBy?: string; // "me" | agent id
-    updatedBy?: string;
+    createdBy?: string[]; // "me" | agent id
+    updatedBy?: string[];
     updatedFrom?: string; // "YYYY-MM-DD"
     updatedTo?: string;
     // values for fields marked "show in filter", keyed by CustomFieldDefinition.key

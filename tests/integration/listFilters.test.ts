@@ -82,6 +82,40 @@ describe("who created and last changed a lead, and filtering by it", () => {
         expect(row.updatedBy).toEqual({ id: colleague.id, name: "Colleague" });
     });
 
+    it("filters by several sources, people and custom field options at once", async () => {
+        const { org, user, colleague, stages } = await setUp();
+        const [web, ads, referral] = await Promise.all(
+            ["Web", "Ads", "Referral"].map((name, order) => prisma.leadSource.create({ data: { ...org, name, order } })),
+        );
+        await prisma.customFieldDefinition.create({
+            data: { ...org, entity: "lead", key: "region", label: "Region", type: "SELECT", options: ["North", "South", "East"], showInFilter: true },
+        });
+        const make = (name: string, sourceId: number, assignedToId: number | null, createdById: number, region: string) =>
+            prisma.lead.create({ data: { ...org, name, stageId: stages.fresh.id, sourceId, assignedToId, createdById, customFields: { region } } });
+        await make("A", web.id, user.id, user.id, "North");
+        await make("B", ads.id, colleague.id, colleague.id, "South");
+        await make("C", referral.id, null, colleague.id, "East");
+
+        expect(await names(await list(`sourceId=${web.id},${ads.id}`))).toEqual(["A", "B"]);
+        expect(await names(await list(`sourceId=${ads.id}`))).toEqual(["B"]);
+        expect(await names(await list("assignedTo=me,unassigned"))).toEqual(["A", "C"]);
+        expect(await names(await list(`assignedTo=${colleague.id}`))).toEqual(["B"]);
+        // the search has an OR of its own; both have to hold
+        expect(await names(await list("assignedTo=me,unassigned&search=c"))).toEqual(["C"]);
+        expect(await names(await list(`createdBy=me,${colleague.id}`))).toEqual(["A", "B", "C"]);
+        const region = (value: unknown) => list(`customFields=${encodeURIComponent(JSON.stringify({ region: value }))}`);
+        expect(await names(await region(["North", "East"]))).toEqual(["A", "C"]);
+        expect(await names(await region("South"))).toEqual(["B"]);
+        expect((await list("assignedTo=me,nobody")).status).toBe(400);
+
+        // without lead:all, no choice of people shows anyone else's leads
+        (getCurrentUser as Mock).mockResolvedValue({
+            ...user,
+            role: { ...user.role, permissions: user.role.permissions.filter((item) => item.permission.name !== "lead:all") },
+        });
+        expect(await names(await list(`assignedTo=me,unassigned,${colleague.id}`))).toEqual(["A"]);
+    });
+
     it("rejects a malformed stage list", async () => {
         await setUp();
 

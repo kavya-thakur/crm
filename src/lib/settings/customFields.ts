@@ -18,6 +18,18 @@ export function mergeCustomFieldsSql(
         WHERE "id" = ANY(${ids}) AND "organizationId" = ${user.organizationId}`;
 }
 
+// The list pages' custom-field filters as Prisma conditions, to put in an AND. A list of
+// values ("North or South") matches any of them. Only fields marked filterable count.
+export function customFieldsWhere(submitted: Record<string, unknown>, allowedKeys: Set<string>) {
+    return Object.entries(submitted)
+        .filter(([key, value]) => allowedKeys.has(key) && value !== undefined && value !== "")
+        .map(([key, value]) => ({
+            OR: (Array.isArray(value) ? value : [value]).map((one) => ({
+                customFields: { path: [key], equals: one as Prisma.InputJsonValue },
+            })),
+        }));
+}
+
 export interface CustomFieldErrors {
     [key: string]: string;
 }

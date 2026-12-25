@@ -123,30 +123,36 @@ export function MultiSelect({
     options: SelectOption[];
     placeholder: string;
 }) {
-    const picked = options.filter((option) => values.includes(option.value));
-
     return (
         <Dropdown
-            buttonClassName="flex h-8 w-full items-center gap-1 rounded-lg border border-line bg-surface px-1.5 text-left outline-none focus:border-accent focus:ring-3 focus:ring-accent-soft"
+            buttonClassName={multiSelectButtonClassName}
             panelClassName="max-h-72 overflow-y-auto p-1"
             matchWidth
-            label={
-                <>
-                    <span className="flex min-w-0 flex-1 items-center gap-1 overflow-hidden">
-                        {picked.length === 0 && <span className="px-0.5 text-light">{placeholder}</span>}
-                        {picked.slice(0, 2).map((option) => (
-                            <span key={option.value} className="min-w-0 shrink truncate">
-                                {option.render ?? <span className="rounded-md bg-app px-1.5 text-sm text-ink">{option.label}</span>}
-                            </span>
-                        ))}
-                        {picked.length > 2 && <span className="shrink-0 text-sm text-faint">+{picked.length - 2}</span>}
-                    </span>
-                    <IconChevronDown size={14} className="shrink-0 text-faint" />
-                </>
-            }
+            label={<PickedValues picked={options.filter((option) => values.includes(option.value))} placeholder={placeholder} />}
         >
             {() => <MultiSelectPanel options={options} values={values} onChange={onChange} />}
         </Dropdown>
+    );
+}
+
+export const multiSelectButtonClassName =
+    "flex h-8 w-full items-center gap-1 rounded-lg border border-line bg-surface px-1.5 text-left outline-none focus:border-accent focus:ring-3 focus:ring-accent-soft";
+
+// What a multi-select's button shows: the first two picked, then "+2"
+export function PickedValues({ picked, placeholder }: { picked: SelectOption[]; placeholder: string }) {
+    return (
+        <>
+            <span className="flex min-w-0 flex-1 items-center gap-1 overflow-hidden">
+                {picked.length === 0 && <span className="px-0.5 text-light">{placeholder}</span>}
+                {picked.slice(0, 2).map((option) => (
+                    <span key={option.value} className="min-w-0 shrink truncate">
+                        {option.render ?? <span className="rounded-md bg-app px-1.5 text-sm text-ink">{option.label}</span>}
+                    </span>
+                ))}
+                {picked.length > 2 && <span className="shrink-0 text-sm text-faint">+{picked.length - 2}</span>}
+            </span>
+            <IconChevronDown size={14} className="shrink-0 text-faint" />
+        </>
     );
 }
 

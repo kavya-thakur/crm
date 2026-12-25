@@ -3,9 +3,9 @@ import { prisma } from "@/lib/db/prisma";
 import { Prisma } from "@/generated/prisma/client";
 import { hasPermission, leadScope, requirePermission } from "@/lib/auth/requirePermission";
 import { createLeadSchema, listLeadsQuerySchema } from "@/lib/validations/leads";
-import { dayRange, escapeLike, searchParamsToObject } from "@/lib/validations/common";
+import { assignedToAny, dayRange, escapeLike, peopleIds, searchParamsToObject } from "@/lib/validations/common";
 import { handleRouteError, parseBody, validationError } from "@/lib/api/http";
-import { validateCustomFieldValues } from "@/lib/settings/customFields";
+import { customFieldsWhere, validateCustomFieldValues } from "@/lib/settings/customFields";
 import { noNextStep } from "@/lib/work/tasks";
 import { alreadyALead, duplicateLeadsWhere, findOpenCopy, OPEN_STAGE, withDuplicateHints } from "@/lib/leads/duplicates";
 import { firstName, notify } from "@/lib/realtime/notify";
@@ -262,14 +262,13 @@ export async function GET(req: NextRequest) {
             });
             const allowedKeys = new Set(filterableKeys.map((def) => def.key));
 
-            customFieldFilters = Object.entries(submitted)
-                .filter(([key, value]) => allowedKeys.has(key) && value !== undefined && value !== "")
-                .map(([key, value]) => ({ customFields: { path: [key], equals: value as Prisma.InputJsonValue } }));
+            customFieldFilters = customFieldsWhere(submitted, allowedKeys);
         }
 
         // "Possible duplicates": open leads that share a phone or email with another open one
         const andFilters = [
             ...customFieldFilters,
+            ...(assignedTo ? [assignedToAny(assignedTo, user.id)] : []),
             ...(duplicates ? [await duplicateLeadsWhere(leadScope(user))] : []),
             // "No next step": still open, nothing planned
             ...(nothingPlanned ? [{ stage: OPEN_STAGE, ...noNextStep }] : []),
@@ -291,26 +290,17 @@ export async function GET(req: NextRequest) {
             // one board column; within the filter's stages when both are sent
             ...(stageId && { stageId }),
 
-            ...(sourceId && { sourceId }),
+            ...(sourceId && { sourceId: { in: sourceId } }),
 
-            ...(assignedTo !== undefined && {
-                assignedToId:
-                    assignedTo === "me"
-                        ? user.id
-                        : assignedTo === "unassigned"
-                            ? null
-                            : assignedTo,
-            }),
+            ...(createdBy !== undefined && { createdById: { in: peopleIds(createdBy, user.id) } }),
 
-            ...(createdBy !== undefined && { createdById: createdBy === "me" ? user.id : createdBy }),
-
-            ...(updatedBy !== undefined && { updatedById: updatedBy === "me" ? user.id : updatedBy }),
+            ...(updatedBy !== undefined && { updatedById: { in: peopleIds(updatedBy, user.id) } }),
 
             ...(updatedAt && { updatedAt }),
 
             ...(createdAt && { createdAt }),
 
-            // last, so the ?assignedTo filter can't override the scope
+            // last, so no filter can override the scope
             ...leadScope(user),
         };
 

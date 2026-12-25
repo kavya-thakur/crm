@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { capitalizeFirst, capitalizeIfPresent, dbIdSchema, hasAnyField, idParamSchema, optionalEmail, requiredPhone, optionalText, paginationSchema, requiredText, idListParamSchema, personParamSchema } from "./common";
+import { capitalizeFirst, capitalizeIfPresent, dbIdSchema, hasAnyField, idParamSchema, optionalEmail, requiredPhone, optionalText, paginationSchema, requiredText, idListParamSchema, assigneesParamSchema, peopleParamSchema } from "./common";
 
 export const createLeadSchema = z.object({
     name: requiredText(200).transform(capitalizeFirst),
@@ -37,9 +37,9 @@ export const listLeadsQuerySchema = paginationSchema.extend({
     stageId: idParamSchema.optional(),
     // several stages at once ("1,4"), from the filter; stageId is one board column
     stageIds: idListParamSchema.optional(),
-    // who created it / who changed it last: "me" or a user's id
-    createdBy: personParamSchema.optional(),
-    updatedBy: personParamSchema.optional(),
+    // who created it / who changed it last: "me" and users' ids, one or several
+    createdBy: peopleParamSchema.optional(),
+    updatedBy: peopleParamSchema.optional(),
     // when it was last changed, a day each
     updatedFrom: z.iso.date().optional(),
     updatedTo: z.iso.date().optional(),
@@ -47,10 +47,9 @@ export const listLeadsQuerySchema = paginationSchema.extend({
     duplicates: z.stringbool().optional(),
     // only open leads with nothing planned (no open task, no booked call or meeting)
     noNextStep: z.stringbool().optional(),
-    sourceId: idParamSchema.optional(),
-    assignedTo: z
-        .union([z.literal("me"), z.literal("unassigned"), idParamSchema])
-        .optional(),
+    // one or several sources
+    sourceId: idListParamSchema.optional(),
+    assignedTo: assigneesParamSchema.optional(),
     createdFrom: z.iso.date().optional(),
     createdTo: z.iso.date().optional(),
     // a JSON-encoded { [customFieldKey]: value } object — parsed in the route,
